@@ -1,0 +1,69 @@
+# kb-sync: help-center → Markdown → vector store, daily
+
+Mirrors the OptiSigns help center (399 articles) into an OpenAI vector store that backs an
+"OptiBot" support assistant, and keeps it fresh with a daily delta job.
+
+```
+Zendesk Help Center API ─► clean Markdown (articles/*.md) ─► diff vs. store ─► upload only new/changed
+```
+
+## Setup
+
+```bash
+cp .env.sample .env            # add OPENAI_API_KEY (API_KEY also works)
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+```
+
+## Run locally
+
+```bash
+python main.py --scrape-only   # just write articles/*.md (no key needed)
+python main.py --dry-run       # show added/updated/skipped, change nothing
+python main.py                 # full run: scrape → delta → upload
+python ask.py "How do I add a YouTube video?"
+pytest -q                      # 21 tests
+docker build -t kb-sync . && docker run --rm -e API_KEY=sk-... kb-sync main.py   # runs once, exits 0
+```
+
+The first run creates a vector store named `optibot-kb` (or uses `VECTOR_STORE_ID`).
+
+## How it works
+
+- **Scrape:** the public Help Center API (`/api/v2/help_center/en-us/articles.json`), paginated with retries.
+  The API returns only the article body, so there is no site chrome to fight. The remaining noise is stripped
+  in [kbsync/convert.py](kbsync/convert.py): inline styles, the "Related Articles" link list (it matches unrelated
+  questions and hurts retrieval), and the marketing sign-off. Headings, code blocks, tables and links are kept;
+  in-page anchors are rewritten to Markdown heading slugs, relative URLs made absolute, YouTube/Canva iframes
+  turned into links, NOTE/TIP boxes into blockquotes. `scripts/audit_markdown.py` checks the corpus
+  (0 raw-HTML leftovers; the 6 dead anchors are already broken in the source articles).
+- **File format:** `<article-id>-<slug>.md`, starting with `# Title` and `Article URL: …`. The URL sits in the
+  text so the bot can cite it as the system prompt asks.
+- **Chunking:** static, **600 tokens, 100 overlap**. Articles are step-by-step guides (median ~1.1k tokens, max 7.5k);
+  600 tokens keeps one heading plus its steps together, and the overlap keeps a step attached to the sentence
+  that introduces it. OpenAI doesn't report chunk counts, so the logs show an estimate made with `tiktoken`
+  using the same window (~1,276 chunks for the full corpus).
+- **Delta:** each uploaded file carries `article_id` + `content_hash` (SHA-256 of the Markdown) as vector store
+  attributes, so **the store is the state** and the container needs no disk or DB. Each run: new → *added*,
+  hash changed → *updated* (new file first, then the old one is deleted), same → *skipped*, gone → *removed*
+  (only after a complete, plausible scrape, so an API hiccup can't wipe the knowledge base).
+
+## Daily job & logs
+
+- **DigitalOcean App Platform** scheduled job, `0 2 * * *` UTC, built from this Dockerfile: _logs link TBD_
+- **Public mirror:** [GitHub Actions `daily-sync`](https://github.com/KaTran-68/katran-kb-sync/actions/workflows/daily-sync.yml) runs the same image at
+  14:00 UTC; open any run for the logs and the `last-run` artefact (`last_run.json`).
+
+Each run ends with one summary line plus JSON, e.g.
+`SUMMARY scraped=399 added=0 updated=1 skipped=398 removed=0 failed=0 files_uploaded=1 est_chunks_uploaded=4`
+
+## Assistant
+
+The Assistants API was shut down on 2026-08-26, so OptiBot is the verbatim system prompt plus the
+`file_search` tool over this vector store: in the Playground for the screenshot, via the Responses API in `ask.py`.
+
+![OptiBot answering "How do I add a YouTube video?" with Article URL citations](docs/playground.png)
+
+## What I cut
+
+Non-English locales; images are linked, not described.
