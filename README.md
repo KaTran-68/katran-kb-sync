@@ -24,8 +24,8 @@ python main.py --dry-run       # show added/updated/skipped, change nothing
 python main.py                 # full run: scrape → delta → upload
 python ask.py "How do I add a YouTube video?"
 python web/server.py           # OptiBot chat widget on http://localhost:8000
-pytest -q                      # 37 tests, no network or keys needed
-docker build -t kb-sync . && docker run --rm -e API_KEY=AIza... kb-sync main.py   # runs once, exits 0
+pytest -q                      # 38 tests, no network or keys needed
+docker build -t kb-sync . && docker run --rm -e API_KEY=<key> kb-sync main.py   # runs once, exits 0
 ```
 
 The first run creates a store named `optibot-kb` (or uses `VECTOR_STORE_ID`). Exit codes: 0 ok, 1 an upload
@@ -47,18 +47,25 @@ or the scrape failed, 2 missing key/config.
   together, and the overlap keeps a step attached to the sentence that introduces it. Neither API reports chunk
   counts, so the logs show an estimate made with `tiktoken` using the same window (~1,560 for the full corpus).
 - **Delta:** each uploaded file carries `article_id` + `content_hash` (SHA-256 of the Markdown) as store metadata
-  (Gemini `custom_metadata` / OpenAI `attributes`), so **the store is the state** and the container needs no disk or DB. Each run: new → *added*,
-  hash changed → *updated* (new file first, then the old one is deleted), same → *skipped*, gone → *removed*
+  (Gemini `custom_metadata` / OpenAI `attributes`), so **the store is the state** and the container needs no
+  disk or DB. Each run: new → *added*, hash changed → *updated* (new file first, then the old one is deleted), same → *skipped*, gone → *removed*
   (only after a complete, plausible scrape, so an API hiccup can't wipe the knowledge base).
 
 ## Daily job & logs
 
-- **DigitalOcean App Platform** scheduled job, `0 2 * * *` UTC, built from this Dockerfile: _logs link TBD_
-- **Public mirror:** [GitHub Actions `daily-sync`](https://github.com/KaTran-68/katran-kb-sync/actions/workflows/daily-sync.yml) runs the same image at
-  14:00 UTC; open any run for the logs and the `last-run` artefact (`last_run.json`).
+- **Scheduler:** GitHub Actions [`daily-sync`](.github/workflows/daily-sync.yml), `0 14 * * *` UTC. It runs the tests,
+  builds this Dockerfile and runs the container once (`docker run ... kb-sync main.py`, exit 0).
+  **Logs (public):** [all runs](https://github.com/KaTran-68/katran-kb-sync/actions/workflows/daily-sync.yml) ·
+  [a verified run](https://github.com/KaTran-68/katran-kb-sync/actions/runs/49856973898), each with a
+  `last-run` artefact (`last_run.json`).
+- **DigitalOcean:** [.do/app.yaml](.do/app.yaml) deploys the same image as an App Platform scheduled job
+  (`doctl apps create --spec .do/app.yaml`). It needs a card on file, so the public GitHub schedule is the one in use.
+- The job logs a safe key fingerprint (`len=53 sha256=…`), which is how a mis-pasted CI secret was spotted.
 
-Each run ends with one summary line plus JSON, e.g.
-`SUMMARY scraped=399 added=0 updated=1 skipped=398 removed=0 failed=0 files_uploaded=1 est_chunks_uploaded=4`
+Each run ends with one summary line plus JSON:
+`SUMMARY scraped=399 added=0 updated=0 skipped=399 removed=0 failed=0 files_uploaded=0 est_chunks_uploaded=0`
+(verified on Gemini: first run `added=399 failed=0`; a deleted file `added=1`; an older version in the
+store `updated=1 skipped=398`, leaving exactly one file per article).
 
 ## Assistant
 

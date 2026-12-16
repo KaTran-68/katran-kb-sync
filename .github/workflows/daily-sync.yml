@@ -1,6 +1,6 @@
-# Public mirror of the daily job: same Docker image, logs visible to anyone on the Actions tab.
-# The primary schedule runs on DigitalOcean App Platform at 02:00 UTC; this one runs 12 hours later,
-# so the second run of the day normally reports everything as "skipped" (delta detection at work).
+# The daily job: run the tests, build the Docker image, run it once against the vector store.
+# Logs are public on the Actions tab; last_run.json is kept as the run artefact.
+# (.do/app.yaml runs the same image on DigitalOcean App Platform if a card is available.)
 name: daily-sync
 
 on:
