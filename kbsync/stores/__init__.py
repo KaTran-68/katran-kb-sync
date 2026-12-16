@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 
@@ -38,12 +39,18 @@ def api_key_for(name: str) -> str | None:
     return None
 
 
+def key_fingerprint(key: str) -> str:
+    """Safe-to-log identity of a key (length + truncated hash) to compare CI secrets with a local .env."""
+    return f"len={len(key)} sha256={hashlib.sha256(key.encode()).hexdigest()[:8]}"
+
+
 def open_store(create: bool = True) -> Store | None:
     """Resolve the configured store; returns None only when create=False and it doesn't exist yet."""
     name = provider()
     key = api_key_for(name)
     if not key:
         raise PermissionError(f"no API key: set one of {', '.join(_KEY_VARS[name])}")
+    log.info("provider=%s api key %s", name, key_fingerprint(key))
     store_id = os.getenv("VECTOR_STORE_ID") or None
     if store_id and not store_id.startswith(_ID_PREFIX[name]):
         log.warning("ignoring VECTOR_STORE_ID=%s: not a %s store id", store_id, name)
