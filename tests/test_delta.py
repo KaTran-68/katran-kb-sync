@@ -38,3 +38,29 @@ def test_chunk_estimate_matches_sliding_window():
     assert estimate_chunks(601) == 2      # second window starts at token 500
     assert estimate_chunks(1100) == 2
     assert estimate_chunks(1101) == 3
+
+
+def test_page_fetch_retries_read_timeouts(monkeypatch):
+    import requests
+
+    from kbsync import zendesk
+
+    calls = {"n": 0}
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"articles": [], "next_page": None}
+
+    class Session:
+        def get(self, url, timeout):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise requests.ConnectionError("Read timed out.")
+            return Resp()
+
+    monkeypatch.setattr(zendesk.time, "sleep", lambda s: None)
+    assert zendesk._get_json(Session(), "https://x") == {"articles": [], "next_page": None}
+    assert calls["n"] == 3
