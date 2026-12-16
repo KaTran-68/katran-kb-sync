@@ -33,7 +33,8 @@ class VectorStore:
         self.workers = workers
 
     @classmethod
-    def resolve(cls, client: OpenAI, vector_store_id: str | None, name: str) -> "VectorStore":
+    def resolve(cls, client: OpenAI, vector_store_id: str | None, name: str,
+                create: bool = True) -> "VectorStore | None":
         """Use the given id, else find a store by name, else create it (so a first run needs no manual setup)."""
         if vector_store_id:
             return cls(client, vector_store_id)
@@ -41,6 +42,8 @@ class VectorStore:
             if vs.name == name:
                 log.info("using existing vector store %s (%s)", vs.id, name)
                 return cls(client, vs.id)
+        if not create:
+            return None
         vs = client.vector_stores.create(name=name)
         log.info("created vector store %s (%s); set VECTOR_STORE_ID=%s to pin it", vs.id, name, vs.id)
         return cls(client, vs.id)
@@ -107,6 +110,9 @@ class VectorStore:
                 except Exception as exc:  # keep going; one bad file must not sink the run
                     result.failed.append((doc, str(exc)))
                     log.error("upload failed for %s: %s", doc.article.filename, exc)
+                done = len(result.uploaded) + len(result.failed)
+                if done % 50 == 0 or done == len(docs):
+                    log.info("upload progress %d/%d (failed %d)", done, len(docs), len(result.failed))
         return result
 
     def _delete_file(self, file_id: str) -> None:

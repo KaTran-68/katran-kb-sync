@@ -82,8 +82,9 @@ def run(args: argparse.Namespace) -> int:
     from kbsync.vector_store import VectorStore
 
     store = VectorStore.resolve(OpenAI(api_key=api_key, max_retries=5),
-                                os.getenv("VECTOR_STORE_ID"), os.getenv("VECTOR_STORE_NAME", "optibot-kb"))
-    remote, broken = store.list_files()
+                                os.getenv("VECTOR_STORE_ID"), os.getenv("VECTOR_STORE_NAME", "optibot-kb"),
+                                create=not args.dry_run)
+    remote, broken = store.list_files() if store else ([], [])
 
     # A suspiciously small scrape (API hiccup, partial outage) must not delete half the knowledge base.
     remote_articles = len({f.article_id for f in remote})
@@ -95,7 +96,7 @@ def run(args: argparse.Namespace) -> int:
     plan = plan_sync({d.article.id: d.content_hash for d in docs}, remote, allow_removals)
     by_id = {d.article.id: d for d in docs}
     to_upload = [by_id[i] for i in plan.added + plan.updated]
-    summary.update(vector_store_id=store.id, **plan.counts())
+    summary.update(vector_store_id=store.id if store else None, **plan.counts())
     log.info("plan: %s, files in store: %d", plan.counts(), len(remote))
 
     if args.dry_run:
@@ -132,7 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=args.log_level.upper(), stream=sys.stdout,
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for noisy in ("httpx", "httpx2", "openai"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     try:
         return run(args)
     except Exception:
