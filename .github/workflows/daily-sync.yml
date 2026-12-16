@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: "0 14 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]   # pushes only run the tests
 
 concurrency:
   group: kb-sync
@@ -25,6 +27,7 @@ jobs:
 
   sync:
     needs: test
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
