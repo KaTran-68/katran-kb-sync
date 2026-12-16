@@ -38,7 +38,8 @@ jobs:
         run: |
           mkdir -p out && chmod 777 out
           docker run --rm \
-            -e API_KEY="${{ secrets.OPENAI_API_KEY }}" \
+            -e PROVIDER=gemini \
+            -e API_KEY="${{ secrets.GEMINI_API_KEY }}" \
             -e VECTOR_STORE_ID="${{ secrets.VECTOR_STORE_ID }}" \
             -v "$PWD/out:/app/articles" \
             kb-sync main.py

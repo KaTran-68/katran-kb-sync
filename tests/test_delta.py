@@ -34,10 +34,10 @@ def test_duplicate_remote_files_are_cleaned_up():
 
 def test_chunk_estimate_matches_sliding_window():
     assert estimate_chunks(0) == 0
-    assert estimate_chunks(600) == 1
-    assert estimate_chunks(601) == 2      # second window starts at token 500
-    assert estimate_chunks(1100) == 2
-    assert estimate_chunks(1101) == 3
+    assert estimate_chunks(500) == 1
+    assert estimate_chunks(501) == 2      # second window starts at token 400
+    assert estimate_chunks(900) == 2
+    assert estimate_chunks(901) == 3
 
 
 def test_page_fetch_retries_read_timeouts(monkeypatch):

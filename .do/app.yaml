@@ -1,6 +1,6 @@
 # DigitalOcean App Platform spec: a single scheduled job built from the Dockerfile.
 # Create with: doctl apps create --spec .do/app.yaml   (or paste into Create App -> App Spec)
-# Then set OPENAI_API_KEY (encrypted) and VECTOR_STORE_ID in the job's environment variables.
+# Then set GEMINI_API_KEY (encrypted) and VECTOR_STORE_ID in the job's environment variables.
 name: kb-sync
 region: sgp
 jobs:
@@ -17,7 +17,10 @@ jobs:
     instance_size_slug: apps-s-1vcpu-0.5gb
     instance_count: 1
     envs:
-      - key: OPENAI_API_KEY
+      - key: PROVIDER
+        scope: RUN_TIME
+        value: gemini
+      - key: GEMINI_API_KEY
         scope: RUN_TIME
         type: SECRET
       - key: VECTOR_STORE_ID

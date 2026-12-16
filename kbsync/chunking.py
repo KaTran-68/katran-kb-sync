@@ -1,8 +1,8 @@
-"""Chunking strategy shared by the uploader and the logs.
+"""Chunking strategy shared by both store backends and the logs.
 
-OpenAI's vector store does the actual splitting server-side but does not
-report how many chunks it produced, so we count tokens locally with the same
-sliding-window parameters to log an (estimated) chunk count.
+The vector store (OpenAI or Gemini) does the actual splitting server-side but
+neither reports how many chunks it produced, so we count tokens locally with
+the same sliding-window parameters to log an (estimated) chunk count.
 """
 
 from __future__ import annotations
@@ -10,16 +10,12 @@ from __future__ import annotations
 import math
 from functools import lru_cache
 
-# Support articles are short, step-by-step guides. ~600-token chunks keep one
+# Support articles are short, step-by-step guides. ~500-token chunks keep one
 # procedure (a heading plus its steps) together, while the 100-token overlap stops
-# a step from being cut off from the sentence that introduces it.
-MAX_CHUNK_TOKENS = 600
+# a step from being cut off from the sentence that introduces it. (Gemini caps
+# chunks at 512 tokens, so 500 works unchanged on both backends.)
+MAX_CHUNK_TOKENS = 500
 CHUNK_OVERLAP_TOKENS = 100
-
-CHUNKING_STRATEGY = {
-    "type": "static",
-    "static": {"max_chunk_size_tokens": MAX_CHUNK_TOKENS, "chunk_overlap_tokens": CHUNK_OVERLAP_TOKENS},
-}
 
 
 @lru_cache(maxsize=1)

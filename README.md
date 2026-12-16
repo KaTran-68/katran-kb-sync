@@ -1,7 +1,8 @@
 # kb-sync: help-center → Markdown → vector store, daily
 
-Mirrors the OptiSigns help center (399 articles) into an OpenAI vector store that backs an
-"OptiBot" support assistant, and keeps it fresh with a daily delta job.
+Mirrors the OptiSigns help center (399 articles) into a vector store that backs an "OptiBot"
+support assistant, and keeps it fresh with a daily delta job. The store is **Gemini File Search**
+by default; an **OpenAI vector store** backend sits behind the same interface (`PROVIDER=openai`).
 
 ```
 Zendesk Help Center API ─► clean Markdown (articles/*.md) ─► diff vs. store ─► upload only new/changed
@@ -10,7 +11,7 @@ Zendesk Help Center API ─► clean Markdown (articles/*.md) ─► diff vs. st
 ## Setup
 
 ```bash
-cp .env.sample .env            # add OPENAI_API_KEY (API_KEY also works)
+cp .env.sample .env            # add GEMINI_API_KEY (free at aistudio.google.com/apikey; API_KEY also works)
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 ```
@@ -22,11 +23,12 @@ python main.py --scrape-only   # just write articles/*.md (no key needed)
 python main.py --dry-run       # show added/updated/skipped, change nothing
 python main.py                 # full run: scrape → delta → upload
 python ask.py "How do I add a YouTube video?"
-pytest -q                      # 21 tests
-docker build -t kb-sync . && docker run --rm -e API_KEY=sk-... kb-sync main.py   # runs once, exits 0
+pytest -q                      # 30 tests, no network or keys needed
+docker build -t kb-sync . && docker run --rm -e API_KEY=AIza... kb-sync main.py   # runs once, exits 0
 ```
 
-The first run creates a vector store named `optibot-kb` (or uses `VECTOR_STORE_ID`).
+The first run creates a store named `optibot-kb` (or uses `VECTOR_STORE_ID`). Exit codes: 0 ok, 1 an upload
+or the scrape failed, 2 missing key/config.
 
 ## How it works
 
@@ -39,12 +41,12 @@ The first run creates a vector store named `optibot-kb` (or uses `VECTOR_STORE_I
   (0 raw-HTML leftovers; the 6 dead anchors are already broken in the source articles).
 - **File format:** `<article-id>-<slug>.md`, starting with `# Title` and `Article URL: …`. The URL sits in the
   text so the bot can cite it as the system prompt asks.
-- **Chunking:** static, **600 tokens, 100 overlap**. Articles are step-by-step guides (median ~1.1k tokens, max 7.5k);
-  600 tokens keeps one heading plus its steps together, and the overlap keeps a step attached to the sentence
-  that introduces it. OpenAI doesn't report chunk counts, so the logs show an estimate made with `tiktoken`
-  using the same window (~1,276 chunks for the full corpus).
-- **Delta:** each uploaded file carries `article_id` + `content_hash` (SHA-256 of the Markdown) as vector store
-  attributes, so **the store is the state** and the container needs no disk or DB. Each run: new → *added*,
+- **Chunking:** fixed window, **500 tokens, 100 overlap**, same on both backends (Gemini caps chunks at 512).
+  Articles are step-by-step guides (median ~1.1k tokens, max 7.5k); 500 tokens keeps one heading plus its steps
+  together, and the overlap keeps a step attached to the sentence that introduces it. Neither API reports chunk
+  counts, so the logs show an estimate made with `tiktoken` using the same window (~1,560 for the full corpus).
+- **Delta:** each uploaded file carries `article_id` + `content_hash` (SHA-256 of the Markdown) as store metadata
+  (Gemini `custom_metadata` / OpenAI `attributes`), so **the store is the state** and the container needs no disk or DB. Each run: new → *added*,
   hash changed → *updated* (new file first, then the old one is deleted), same → *skipped*, gone → *removed*
   (only after a complete, plausible scrape, so an API hiccup can't wipe the knowledge base).
 
@@ -59,8 +61,8 @@ Each run ends with one summary line plus JSON, e.g.
 
 ## Assistant
 
-The Assistants API was shut down on 2026-08-26, so OptiBot is the verbatim system prompt plus the
-`file_search` tool over this vector store: in the Playground for the screenshot, via the Responses API in `ask.py`.
+OptiBot is the verbatim system prompt plus the File Search tool over this store (`ask.py`; Gemini
+`generate_content`, or the OpenAI Responses API since the Assistants API was shut down on 2026-08-26).
 
 ![OptiBot answering "How do I add a YouTube video?" with Article URL citations](docs/playground.png)
 

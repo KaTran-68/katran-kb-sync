@@ -1,4 +1,6 @@
-"""Daily job: scrape the help center, convert to Markdown, push only the delta to the OpenAI vector store.
+"""Daily job: scrape the help center, convert to Markdown, push only the delta to the vector store.
+
+The store is Gemini File Search by default (PROVIDER=gemini) or an OpenAI vector store (PROVIDER=openai).
 
     python main.py                 # full run (what the scheduled job executes)
     python main.py --scrape-only   # just write ./articles/*.md, no API key needed
@@ -22,6 +24,7 @@ from dotenv import load_dotenv
 
 from kbsync.chunking import count_tokens, estimate_chunks
 from kbsync.delta import plan_sync
+from kbsync.stores import open_store, provider
 from kbsync.zendesk import Document, build_documents, fetch_articles
 
 log = logging.getLogger("kbsync")
@@ -72,18 +75,12 @@ def run(args: argparse.Namespace) -> int:
     if args.scrape_only:
         return finish(summary, started, args.out, 0)
 
-    api_key = os.getenv("OPENAI_API_KEY") or os.getenv("API_KEY")
-    if not api_key:
-        log.error("OPENAI_API_KEY (or API_KEY) is not set; use --scrape-only to run without it")
+    try:
+        store = open_store(create=not args.dry_run)
+    except (PermissionError, ValueError) as exc:
+        log.error("%s (use --scrape-only to run without a key)", exc)
         return 2
-
-    from openai import OpenAI  # imported lazily so --scrape-only works without credentials
-
-    from kbsync.vector_store import VectorStore
-
-    store = VectorStore.resolve(OpenAI(api_key=api_key, max_retries=5),
-                                os.getenv("VECTOR_STORE_ID"), os.getenv("VECTOR_STORE_NAME", "optibot-kb"),
-                                create=not args.dry_run)
+    summary["provider"] = provider()
     remote, broken = store.list_files() if store else ([], [])
 
     # A suspiciously small scrape (API hiccup, partial outage) must not delete half the knowledge base.
@@ -133,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=args.log_level.upper(), stream=sys.stdout,
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
-    for noisy in ("httpx", "httpx2", "openai"):
+    for noisy in ("httpx", "httpx2", "openai", "google_genai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     try:
         return run(args)
