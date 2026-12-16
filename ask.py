@@ -103,11 +103,14 @@ def source_link(filename: str) -> dict:
     """Map an uploaded file name (<id>-<slug>.md) back to the help-center article."""
     article_id = filename.split("-", 1)[0]
     title = filename.removesuffix(".md").split("-", 1)[-1].replace("-", " ").capitalize()
+    url = ARTICLE_URL.format(id=article_id)
     path = ARTICLES_DIR / filename
     if path.exists():
-        first = path.read_text(encoding="utf-8").split("\n", 1)[0]
-        title = first.removeprefix("# ").strip() or title
-    return {"title": title, "url": ARTICLE_URL.format(id=article_id)}
+        lines = path.read_text(encoding="utf-8").split("\n", 4)
+        title = lines[0].removeprefix("# ").strip() or title
+        # Same "Article URL:" line the model cites, so chip and answer agree.
+        url = next((ln.removeprefix("Article URL:").strip() for ln in lines if ln.startswith("Article URL:")), url)
+    return {"title": title, "url": url}
 
 
 def _is_timeout(exc: BaseException) -> bool:

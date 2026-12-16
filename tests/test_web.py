@@ -2,7 +2,6 @@ import json
 import threading
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 
 import pytest
 
@@ -22,7 +21,7 @@ def base_url(monkeypatch):
                           "fake-model", "gemini")
 
     monkeypatch.setattr(server, "answer", fake_answer)
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    httpd = server.Server(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_port}", calls
     httpd.shutdown()
@@ -68,5 +67,18 @@ def test_overloaded_models_give_503_not_a_hang(base_url):
 
 def test_source_link_maps_file_name_to_article_url():
     link = ask.source_link("360051014713-how-to-use-youtube-with-optisigns.md")
-    assert link["url"] == "https://support.optisigns.com/hc/en-us/articles/360051014713"
-    assert link["title"]
+    # Taken from the file's "Article URL:" line, the same URL the model cites.
+    assert link["url"] == "https://support.optisigns.com/hc/en-us/articles/360051014713-How-to-Use-YouTube-with-OptiSigns"
+    assert link["title"] == "How to Use YouTube with OptiSigns"
+    # No local copy (e.g. a fresh container): fall back to the id-only URL.
+    missing = ask.source_link("1-not-scraped-here.md")
+    assert missing["url"] == "https://support.optisigns.com/hc/en-us/articles/1"
+
+
+def test_second_server_cannot_steal_the_port():
+    first = server.Server(("127.0.0.1", 0), server.Handler)
+    try:
+        with pytest.raises(OSError):
+            server.Server(("127.0.0.1", first.server_address[1]), server.Handler)
+    finally:
+        first.server_close()

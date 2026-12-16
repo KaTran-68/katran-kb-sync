@@ -82,13 +82,19 @@ class Handler(BaseHTTPRequestHandler):
         log.debug("%s " + fmt, self.address_string(), *args)
 
 
+class Server(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets a second server bind the same port silently, and requests then
+    # land on whichever process the OS picks (a stale one, after an edit). Fail loudly instead.
+    allow_reuse_address = os.name != "nt"
+
+
 def main() -> None:
     load_dotenv(ROOT.parent / ".env")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     for noisy in ("httpx", "httpx2", "google_genai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     port = int(os.getenv("PORT", "8000"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = Server(("127.0.0.1", port), Handler)
     log.info("OptiBot mini running on http://localhost:%d", port)
     try:
         server.serve_forever()

@@ -60,6 +60,7 @@
   .sources a { display: block; font-size: 12.5px; padding: 6px 9px; border: 1px solid var(--line);
                border-radius: 8px; background: #fff; color: #0b8a6a; text-decoration: none; }
   .sources a:hover { border-color: var(--brand); }
+  .sources small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
   .meta { font-size: 10.5px; color: var(--muted); margin-top: 6px; }
   .row.user .meta { color: rgba(255,255,255,.8); text-align: right; }
 
@@ -183,7 +184,8 @@ async function ask(question) {
     let html = renderMarkdown(data.answer || "Sorry, I couldn't find that in the help center.");
     if (data.sources && data.sources.length) {
       html += '<div class="sources"><span>For more details:</span>' + data.sources.map((s) =>
-        `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">📄 ${escapeHtml(s.title)}</a>`).join("") + "</div>";
+        `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">📄 ${escapeHtml(s.title)}` +
+        `<small>Article URL: ${escapeHtml(s.url)}</small></a>`).join("") + "</div>";
     }
     html += clock().replace("</div>", data.model ? ` · ${escapeHtml(data.model)}</div>` : "</div>");
     addRow("bot", html);
