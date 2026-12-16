@@ -23,7 +23,8 @@ python main.py --scrape-only   # just write articles/*.md (no key needed)
 python main.py --dry-run       # show added/updated/skipped, change nothing
 python main.py                 # full run: scrape → delta → upload
 python ask.py "How do I add a YouTube video?"
-pytest -q                      # 30 tests, no network or keys needed
+python web/server.py           # OptiBot chat widget on http://localhost:8000
+pytest -q                      # 37 tests, no network or keys needed
 docker build -t kb-sync . && docker run --rm -e API_KEY=AIza... kb-sync main.py   # runs once, exits 0
 ```
 
@@ -61,11 +62,15 @@ Each run ends with one summary line plus JSON, e.g.
 
 ## Assistant
 
-OptiBot is the verbatim system prompt plus the File Search tool over this store (`ask.py`; Gemini
+OptiBot is the verbatim system prompt plus the File Search tool over this store ([ask.py](ask.py): Gemini
 `generate_content`, or the OpenAI Responses API since the Assistants API was shut down on 2026-08-26).
+AI Studio's playground can't attach a File Search store, so the sanity check runs in a small chat widget
+([web/](web/), standard library only) modelled on OptiBot. The free Gemini tier often returns 503 "high demand",
+so `ask.py` falls back across models and the widget shows "busy" instead of hanging.
 
-![OptiBot answering "How do I add a YouTube video?" with Article URL citations](docs/playground.png)
+![OptiBot answering "How do I add a YouTube video?" with the article it came from](docs/chat-youtube.png)
 
 ## What I cut
 
-Non-English locales; images are linked, not described.
+Non-English locales; image contents (images are linked, not described); auth and rate limiting on the demo
+widget (it binds to localhost only).

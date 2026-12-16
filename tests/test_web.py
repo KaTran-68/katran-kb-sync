@@ -1,0 +1,72 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+import ask
+from web import server
+
+
+@pytest.fixture
+def base_url(monkeypatch):
+    calls = []
+
+    def fake_answer(question):
+        calls.append(question)
+        if question == "busy?":
+            raise ask.ModelsBusy("all busy")
+        return ask.Answer("**Steps**", [{"title": "T", "url": "https://support.optisigns.com/hc/en-us/articles/1"}],
+                          "fake-model", "gemini")
+
+    monkeypatch.setattr(server, "answer", fake_answer)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_port}", calls
+    httpd.shutdown()
+
+
+def post(url, payload):
+    req = urllib.request.Request(url + "/api/chat", data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def test_index_is_served(base_url):
+    url, _ = base_url
+    with urllib.request.urlopen(url + "/") as r:
+        assert r.status == 200 and b"OptiBot" in r.read()
+
+
+def test_chat_returns_answer_sources_and_model(base_url):
+    url, calls = base_url
+    status, body = post(url, {"question": "  How do I add a YouTube video?  "})
+    assert status == 200
+    assert body["answer"] == "**Steps**" and body["model"] == "fake-model"
+    assert body["sources"][0]["url"].startswith("https://support.optisigns.com/")
+    assert calls == ["How do I add a YouTube video?"]
+
+
+@pytest.mark.parametrize("payload", [{"question": ""}, {"question": "x" * 1001}, {"nope": 1}])
+def test_bad_questions_are_rejected(base_url, payload):
+    url, calls = base_url
+    status, body = post(url, payload)
+    assert status == 400 and "error" in body and calls == []
+
+
+def test_overloaded_models_give_503_not_a_hang(base_url):
+    url, _ = base_url
+    status, body = post(url, {"question": "busy?"})
+    assert status == 503 and "busy" in body["error"]
+
+
+def test_source_link_maps_file_name_to_article_url():
+    link = ask.source_link("360051014713-how-to-use-youtube-with-optisigns.md")
+    assert link["url"] == "https://support.optisigns.com/hc/en-us/articles/360051014713"
+    assert link["title"]

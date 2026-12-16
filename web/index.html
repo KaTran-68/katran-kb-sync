@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OptiBot mini-clone</title>
+<style>
+  :root {
+    --brand: #13b38b; --brand-2: #0fd3a8; --ink: #1f2933; --muted: #6b7785;
+    --bubble: #f1f3f5; --line: #e3e7eb; --radius: 14px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--ink); background: #f6f8fa; }
+
+  /* A plain stand-in for the app the widget lives in. */
+  .app-bar { display: flex; align-items: center; gap: 24px; padding: 14px 28px; background: #fff;
+             border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  .app-bar b { color: var(--ink); font-size: 16px; }
+  .app-body { padding: 40px 28px; max-width: 760px; }
+  .app-body h1 { font-size: 22px; margin: 0 0 8px; }
+  .app-body p { color: var(--muted); line-height: 1.6; margin: 0 0 6px; }
+  .app-body code { background: #e9edf1; padding: 1px 6px; border-radius: 4px; }
+
+  /* Launcher */
+  .fab { position: fixed; right: 24px; bottom: 24px; width: 58px; height: 58px; border-radius: 50%;
+         border: 0; cursor: pointer; color: #fff; font-size: 26px; box-shadow: 0 6px 20px rgba(19,179,139,.45);
+         background: linear-gradient(135deg, var(--brand), var(--brand-2)); transition: transform .15s; }
+  .fab:hover { transform: scale(1.06); }
+
+  /* Panel */
+  .panel { position: fixed; right: 24px; bottom: 96px; width: 400px; max-width: calc(100vw - 32px);
+           height: min(760px, calc(100vh - 120px)); display: none; flex-direction: column; background: #fff;
+           border-radius: var(--radius); overflow: hidden; box-shadow: 0 18px 50px rgba(15,30,45,.22); }
+  .panel.open { display: flex; }
+  .panel header { padding: 16px 18px 26px; color: #fff;
+                  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+                  clip-path: ellipse(120% 100% at 50% 0%); }
+  .panel header h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+  .panel header p { margin: 4px 0 0; font-size: 12.5px; opacity: .92; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #b9ffe9; box-shadow: 0 0 0 3px rgba(255,255,255,.25); }
+
+  .messages { flex: 1; overflow-y: auto; padding: 8px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  .row.user { justify-content: flex-end; }
+  .avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+            font-size: 15px; background: #e6f8f3; }
+  .bubble { max-width: 82%; padding: 10px 13px; border-radius: 14px; font-size: 14px; line-height: 1.5;
+            background: var(--bubble); overflow-wrap: anywhere; }
+  .row.user .bubble { background: var(--brand); color: #fff; border-bottom-right-radius: 4px; }
+  .row.bot .bubble { border-bottom-left-radius: 4px; }
+  .bubble p { margin: 0 0 6px; } .bubble p:last-child { margin: 0; }
+  .bubble ul { margin: 4px 0 6px; padding-left: 18px; } .bubble li { margin: 3px 0; }
+  .bubble a { color: #0b8a6a; }
+  .bubble h4 { margin: 6px 0 4px; font-size: 14px; }
+  .bubble.error { background: #fff1f0; color: #a8071a; }
+
+  .sources { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .sources span { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .sources a { display: block; font-size: 12.5px; padding: 6px 9px; border: 1px solid var(--line);
+               border-radius: 8px; background: #fff; color: #0b8a6a; text-decoration: none; }
+  .sources a:hover { border-color: var(--brand); }
+  .meta { font-size: 10.5px; color: var(--muted); margin-top: 6px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .chips button { border: 1px solid var(--brand); color: #0b8a6a; background: #fff; border-radius: 999px;
+                  padding: 6px 11px; font-size: 12.5px; cursor: pointer; }
+  .chips button:hover { background: #e6f8f3; }
+
+  .typing span { display: inline-block; width: 7px; height: 7px; margin: 0 2px; border-radius: 50%;
+                 background: #9aa5b1; animation: blink 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+  input { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; }
+  input:focus { border-color: var(--brand); }
+  form button { border: 0; border-radius: 10px; padding: 0 14px; color: #fff; background: var(--brand);
+                font-size: 15px; cursor: pointer; }
+  form button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+  <div class="app-bar"><b>kb-sync</b><span>Screens</span><span>Files/Assets</span><span>Playlists</span><span>Schedules</span></div>
+  <main class="app-body">
+    <h1>OptiBot mini-clone</h1>
+    <p>A support assistant that answers only from the 399 help-center articles synced daily into a
+       Gemini File Search store, with the verbatim OptiBot system prompt.</p>
+    <p>Open the chat bubble in the bottom-right corner and try <code>How do I add a YouTube video?</code></p>
+  </main>
+
+  <section class="panel" id="panel" aria-label="OptiBot chat">
+    <header>
+      <h2><span class="dot"></span> OptiBot</h2>
+      <p>Answers from the OptiSigns help center, with links to the articles.</p>
+    </header>
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <form id="form">
+      <input id="input" autocomplete="off" maxlength="1000" placeholder="Type your message here…" aria-label="Your question">
+      <button id="send" type="submit" aria-label="Send">➤</button>
+    </form>
+  </section>
+  <button class="fab" id="fab" aria-label="Open OptiBot chat" aria-controls="panel">💬</button>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const messages = $("messages"), input = $("input"), send = $("send"), panel = $("panel"), fab = $("fab");
+const SUGGESTIONS = ["How do I add a YouTube video?", "How does caching work?", "How do I create a playlist?"];
+
+// Render the model's Markdown safely: escape everything first, then allow a small subset.
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function inline(s) {
+  return s
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+function renderMarkdown(md) {
+  const out = []; let list = false;
+  for (const raw of escapeHtml(md).split("\n")) {
+    const line = raw.trim();
+    const item = line.match(/^(?:[*-]|\d+\.)\s+(.*)$/);
+    if (item) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(item[1])}</li>`); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    if (!line) continue;
+    const h = line.match(/^#{1,6}\s+(.*)$/);
+    out.push(h ? `<h4>${inline(h[1])}</h4>` : `<p>${inline(line)}</p>`);
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+
+function addRow(who, html, extraClass = "") {
+  const row = document.createElement("div");
+  row.className = `row ${who}`;
+  if (who === "bot") row.innerHTML = '<div class="avatar" aria-hidden="true">🤖</div>';
+  const bubble = document.createElement("div");
+  bubble.className = `bubble ${extraClass}`;
+  bubble.innerHTML = html;
+  row.appendChild(bubble);
+  messages.appendChild(row);
+  messages.scrollTop = messages.scrollHeight;
+  return row;
+}
+
+function greet() {
+  const row = addRow("bot", "<p>Hi, I'm OptiBot, here to help with OptiSigns questions like “Weather app” or “How caching works.”</p><p>Common questions:</p>");
+  const chips = document.createElement("div");
+  chips.className = "chips";
+  for (const q of SUGGESTIONS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = q; b.onclick = () => ask(q);
+    chips.appendChild(b);
+  }
+  row.querySelector(".bubble").appendChild(chips);
+}
+
+async function ask(question) {
+  question = question.trim();
+  if (!question || send.disabled) return;
+  addRow("user", escapeHtml(question));
+  input.value = ""; send.disabled = true; input.disabled = true;
+  const typing = addRow("bot", '<span class="typing" aria-label="OptiBot is typing"><span></span><span></span><span></span></span>');
+  try {
+    const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify({ question }) });
+    const data = await res.json();
+    typing.remove();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    let html = renderMarkdown(data.answer || "Sorry, I couldn't find that in the help center.");
+    if (data.sources && data.sources.length) {
+      html += '<div class="sources"><span>Sources</span>' + data.sources.map((s) =>
+        `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">📄 ${escapeHtml(s.title)}</a>`).join("") + "</div>";
+    }
+    html += `<div class="meta">${escapeHtml(data.model || "")}</div>`;
+    addRow("bot", html);
+  } catch (err) {
+    typing.remove();
+    addRow("bot", `<p>${escapeHtml(err.message)}</p>`, "error");
+  } finally {
+    send.disabled = false; input.disabled = false; input.focus();
+  }
+}
+
+$("form").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
+fab.addEventListener("click", () => {
+  const open = panel.classList.toggle("open");
+  fab.textContent = open ? "✕" : "💬";
+  fab.setAttribute("aria-label", open ? "Close OptiBot chat" : "Open OptiBot chat");
+  if (open) input.focus();
+});
+greet();
+panel.classList.add("open"); fab.textContent = "✕";
+</script>
+</body>
+</html>

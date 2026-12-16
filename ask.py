@@ -9,12 +9,19 @@ Assistants API was shut down on 2026-08-26).
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
+import time
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 from kbsync.stores import api_key_for, open_store, provider
+
+log = logging.getLogger("ask")
 
 SYSTEM_PROMPT = """You are OptiBot, the customer-support bot for OptiSigns.com.
 • Tone: helpful, factual, concise.
@@ -25,17 +32,21 @@ SYSTEM_PROMPT = """You are OptiBot, the customer-support bot for OptiSigns.com.
 # Tried in order; the free Gemini tier often answers 503 "high demand" or 429 for a given model,
 # so fall through to the next one instead of failing. CHAT_MODEL (comma-separated) overrides.
 DEFAULT_MODELS = {
-    "gemini": ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
+    "gemini": ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"],
     "openai": ["gpt-6.3-astra"],
 }
-FALLBACK_STATUS = {404, 429, 500, 503}
+FALLBACK_STATUS = {404, 408, 429, 500, 503, 504}
+MODEL_TIMEOUT_S = int(os.getenv("CHAT_TIMEOUT_S", "30"))
+ROUNDS = 2            # overload is bursty: one more pass over the chain usually finds a free model
 
 
 def ask_gemini(question: str, store_name: str, model: str) -> tuple[str, list[str]]:
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=api_key_for("gemini"))  # no long retries: fall back to the next model
+    # No retries and a hard timeout: on a busy free tier it's faster to fall back to the next model.
+    client = genai.Client(api_key=api_key_for("gemini"),
+                          http_options=types.HttpOptions(timeout=MODEL_TIMEOUT_S * 1000))
     response = client.models.generate_content(
         model=model,
         contents=question,
@@ -56,7 +67,7 @@ def ask_gemini(question: str, store_name: str, model: str) -> tuple[str, list[st
 def ask_openai(question: str, store_id: str, model: str) -> tuple[str, list[str]]:
     from openai import OpenAI
 
-    client = OpenAI(api_key=api_key_for("openai"))
+    client = OpenAI(api_key=api_key_for("openai"), timeout=MODEL_TIMEOUT_S, max_retries=1)
     response = client.responses.create(
         model=model,
         instructions=SYSTEM_PROMPT,
@@ -72,26 +83,76 @@ def ask_openai(question: str, store_id: str, model: str) -> tuple[str, list[str]
     return response.output_text, sources
 
 
-def ask(question: str) -> str:
-    load_dotenv()
-    name = provider()
+class ModelsBusy(RuntimeError):
+    """Every model in the chain was overloaded or rate-limited."""
+
+
+@dataclass
+class Answer:
+    text: str
+    sources: list[dict]   # [{"title": ..., "url": ...}] of retrieved articles
+    model: str
+    provider: str
+
+
+ARTICLES_DIR = Path(os.getenv("ARTICLES_DIR", Path(__file__).parent / "articles"))
+ARTICLE_URL = "https://support.optisigns.com/hc/en-us/articles/{id}"
+
+
+def source_link(filename: str) -> dict:
+    """Map an uploaded file name (<id>-<slug>.md) back to the help-center article."""
+    article_id = filename.split("-", 1)[0]
+    title = filename.removesuffix(".md").split("-", 1)[-1].replace("-", " ").capitalize()
+    path = ARTICLES_DIR / filename
+    if path.exists():
+        first = path.read_text(encoding="utf-8").split("\n", 1)[0]
+        title = first.removeprefix("# ").strip() or title
+    return {"title": title, "url": ARTICLE_URL.format(id=article_id)}
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    while exc is not None:
+        if "timeout" in type(exc).__name__.lower():
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+@lru_cache(maxsize=1)
+def _store_id() -> str:
     store = open_store(create=False)
     if store is None:
-        sys.exit("no vector store yet: run `python main.py` first")
+        raise RuntimeError("no vector store yet: run `python main.py` first")
+    return store.id
+
+
+def answer(question: str) -> Answer:
+    load_dotenv()
+    name = provider()
     models = [m.strip() for m in os.getenv("CHAT_MODEL", "").split(",") if m.strip()] or DEFAULT_MODELS[name]
     answer_fn = ask_gemini if name == "gemini" else ask_openai
-    for i, model in enumerate(models):
-        try:
-            answer, sources = answer_fn(question, store.id, model)
-            break
-        except Exception as exc:
-            status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-            if status not in FALLBACK_STATUS or i == len(models) - 1:
-                raise
-            print(f"[{model} unavailable ({status}), trying {models[i + 1]}]", file=sys.stderr)
-    footer = f"\n\n[{name}/{model} retrieved: " + ", ".join(sources) + "]" if sources else ""
-    return answer + footer
+    last_exc: Exception | None = None
+    for round_no in range(ROUNDS):
+        if round_no:
+            time.sleep(3)
+        for model in models:
+            try:
+                text, files = answer_fn(question, _store_id(), model)
+                return Answer(text, [source_link(f) for f in files], model, name)
+            except Exception as exc:
+                status = 408 if _is_timeout(exc) else getattr(exc, "code", None) or getattr(exc, "status_code", None)
+                if status not in FALLBACK_STATUS:
+                    raise
+                log.warning("%s unavailable (%s), trying the next model", model, status)
+                last_exc = exc
+    raise ModelsBusy(f"all models busy after {ROUNDS} rounds") from last_exc
 
 
 if __name__ == "__main__":
-    print(ask(" ".join(sys.argv[1:]) or "How do I add a YouTube video?"))
+    logging.basicConfig(level=logging.WARNING, format="[%(message)s]")
+    result = answer(" ".join(sys.argv[1:]) or "How do I add a YouTube video?")
+    print(result.text)
+    if result.sources:
+        print(f"\n[{result.provider}/{result.model}] retrieved:")
+        for src in result.sources:
+            print(f"  - {src['title']}: {src['url']}")

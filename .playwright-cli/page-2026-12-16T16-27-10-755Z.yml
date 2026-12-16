@@ -1,0 +1,31 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e3]: kb-sync
+    - generic [ref=e4]: Screens
+    - generic [ref=e5]: Files/Assets
+    - generic [ref=e6]: Playlists
+    - generic [ref=e7]: Schedules
+  - main [ref=e8]:
+    - heading "OptiBot mini-clone" [level=1] [ref=e9]
+    - paragraph [ref=e10]: A support assistant that answers only from the 399 help-center articles synced daily into a Gemini File Search store, with the verbatim OptiBot system prompt.
+    - paragraph [ref=e11]:
+      - text: Open the chat bubble in the bottom-right corner and try
+      - code [ref=e12]: How do I add a YouTube video?
+  - region "OptiBot chat" [ref=e13]:
+    - generic [ref=e14]:
+      - heading "OptiBot" [level=2] [ref=e15]
+      - paragraph [ref=e17]: Answers from the OptiSigns help center, with links to the articles.
+    - generic [ref=e19]:
+      - generic [aria-hidden] [ref=e20]: 🤖
+      - generic [ref=e21]:
+        - paragraph [ref=e22]: Hi, I'm OptiBot, here to help with OptiSigns questions like “Weather app” or “How caching works.”
+        - paragraph [ref=e23]: "Common questions:"
+        - generic [ref=e24]:
+          - button "How do I add a YouTube video?" [ref=e25] [cursor=pointer]
+          - button "How does caching work?" [ref=e26] [cursor=pointer]
+          - button "How do I create a playlist?" [ref=e27] [cursor=pointer]
+    - generic [ref=e28]:
+      - textbox "Your question" [ref=e29]:
+        - /placeholder: Type your message here…
+      - button "Send" [ref=e30] [cursor=pointer]: ➤
+  - button "Open OptiBot chat" [ref=e31] [cursor=pointer]: ✕
