@@ -1,0 +1,47 @@
+# Public mirror of the daily job: same Docker image, logs visible to anyone on the Actions tab.
+# The primary schedule runs on DigitalOcean App Platform at 02:00 UTC; this one runs 12 hours later,
+# so the second run of the day normally reports everything as "skipped" (delta detection at work).
+name: daily-sync
+
+on:
+  schedule:
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: kb-sync
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  sync:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t kb-sync .
+      - name: Run job (scrape -> delta -> upload)
+        run: |
+          mkdir -p out && chmod 777 out
+          docker run --rm \
+            -e API_KEY="${{ secrets.OPENAI_API_KEY }}" \
+            -e VECTOR_STORE_ID="${{ secrets.VECTOR_STORE_ID }}" \
+            -v "$PWD/out:/app/articles" \
+            kb-sync main.py
+      - name: Upload last-run artefact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-run
+          path: out/last_run.json
