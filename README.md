@@ -24,7 +24,7 @@ python main.py --dry-run       # show added/updated/skipped, change nothing
 python main.py                 # full run: scrape → delta → upload
 python ask.py "How do I add a YouTube video?"
 python web/server.py           # OptiBot chat widget on http://localhost:8000
-pytest -q                      # 38 tests, no network or keys needed
+pytest -q                      # 40 tests, no network or keys needed
 docker build -t kb-sync . && docker run --rm -e API_KEY=<key> kb-sync main.py   # runs once, exits 0
 ```
 
@@ -36,16 +36,19 @@ or the scrape failed, 2 missing key/config.
 - **Scrape:** the public Help Center API (`/api/v2/help_center/en-us/articles.json`), paginated with retries.
   The API returns only the article body, so there is no site chrome to fight. The remaining noise is stripped
   in [kbsync/convert.py](kbsync/convert.py): inline styles, the "Related Articles" link list (it matches unrelated
-  questions and hurts retrieval), and the marketing sign-off. Headings, code blocks, tables and links are kept;
-  in-page anchors are rewritten to Markdown heading slugs, relative URLs made absolute, YouTube/Canva iframes
-  turned into links, NOTE/TIP boxes into blockquotes. `scripts/audit_markdown.py` checks the corpus
-  (0 raw-HTML leftovers; the 6 dead anchors are already broken in the source articles).
+  questions and hurts retrieval), and the marketing sign-off. Headings, code blocks, tables and links are kept.
+  The 1,383 relative in-page links (`#section`) stay relative and point at the Markdown heading slugs; all of them
+  resolve except 6 that are already dead in the source. Links between articles are not relative in the
+  source (all 2,597 help-center links are full URLs), so they are kept as-is; any root-relative `/hc/...` path gets the site prefix.
+  YouTube/Canva iframes become links and NOTE/TIP boxes become blockquotes. `scripts/audit_markdown.py` checks the corpus
+  (0 raw-HTML leftovers, 0 files without an `Article URL`).
 - **File format:** `<article-id>-<slug>.md`, starting with `# Title` and `Article URL: …`. The URL sits in the
   text so the bot can cite it as the system prompt asks.
 - **Chunking:** fixed window, **500 tokens, 100 overlap**, same on both backends (Gemini caps chunks at 512).
   Articles are step-by-step guides (median ~1.1k tokens, max 7.5k); 500 tokens keeps one heading plus its steps
   together, and the overlap keeps a step attached to the sentence that introduces it. Neither API reports chunk
   counts, so the logs show an estimate made with `tiktoken` using the same window (~1,560 for the full corpus).
+  The file count is checked against what the store itself reports (`store_files_indexed/pending/failed`).
 - **Delta:** each uploaded file carries `article_id` + `content_hash` (SHA-256 of the Markdown) as store metadata
   (Gemini `custom_metadata` / OpenAI `attributes`), so **the store is the state** and the container needs no
   disk or DB. Each run: new → *added*, hash changed → *updated* (new file first, then the old one is deleted), same → *skipped*, gone → *removed*
@@ -63,7 +66,7 @@ or the scrape failed, 2 missing key/config.
 - The job logs a safe key fingerprint (`len=53 sha256=…`), which is how a mis-pasted CI secret was spotted.
 
 Each run ends with one summary line plus JSON:
-`SUMMARY scraped=399 added=0 updated=0 skipped=399 removed=0 failed=0 files_uploaded=0 est_chunks_uploaded=0`
+`SUMMARY scraped=399 added=0 updated=0 skipped=399 removed=0 failed=0 files_uploaded=0 est_chunks_uploaded=0 est_chunks_total=1560 store_files_indexed=399 store_files_failed=0`
 (verified on Gemini: first run `added=399 failed=0`; a deleted file `added=1`; an older version in the
 store `updated=1 skipped=398`, leaving exactly one file per article).
 
