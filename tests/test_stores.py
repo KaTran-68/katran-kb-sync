@@ -50,3 +50,12 @@ def test_missing_key_is_a_clear_error(monkeypatch):
     monkeypatch.setenv("PROVIDER", "gemini")
     with pytest.raises(PermissionError, match="GEMINI_API_KEY"):
         stores.open_store()
+
+
+def test_pasted_key_quotes_and_whitespace_are_ignored(monkeypatch):
+    for v in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("API_KEY", '  "AIza-test-key"\r\n')
+    assert stores.api_key_for("gemini") == "AIza-test-key"
+    monkeypatch.setenv("API_KEY", "   ")
+    assert stores.api_key_for("gemini") is None

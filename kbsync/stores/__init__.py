@@ -26,8 +26,16 @@ def provider() -> str:
 
 
 def api_key_for(name: str) -> str | None:
-    """First non-empty key variable for the provider (the generic API_KEY works for both)."""
-    return next((os.environ[v] for v in _KEY_VARS[name] if os.getenv(v)), None)
+    """First non-empty key variable for the provider (the generic API_KEY works for both).
+
+    Surrounding whitespace and quotes are dropped: a key pasted into a CI secret
+    prompt as "AIza..." or with a trailing newline is otherwise rejected as invalid.
+    """
+    for var in _KEY_VARS[name]:
+        value = (os.getenv(var) or "").strip().strip("\"'").strip()
+        if value:
+            return value
+    return None
 
 
 def open_store(create: bool = True) -> Store | None:
