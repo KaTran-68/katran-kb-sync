@@ -56,9 +56,9 @@ Then type “dir”:
 
 ![](https://support.optisigns.com/hc/article_attachments/23274643497875)
 
-`Type “adb connect <The Firestick IP Address from step 2>”`
+Type “adb connect `<The Firestick IP Address from step 2>”`
 
-**`NOTE: If you receive a message where it mentions “failed to authenticate to <ip address>” you will need to allow access from your Firestick. Check “always allow from this computer” and press “OK”. Then back on the command prompt, type “adb disconnect” and hit enter.`**
+**NOTE: If you receive a message where it mentions “failed to authenticate to `<ip address>” you will need to allow access from your Firestick. Check “always allow from this computer” and press “OK”. Then back on the command prompt, type “adb disconnect” and hit enter.`**
 
 **![](https://support.optisigns.com/hc/article_attachments/23274690270739)**
 

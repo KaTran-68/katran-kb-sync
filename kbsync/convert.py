@@ -32,7 +32,7 @@ UNWRAP_TAGS = ["span", "font", "div", "section", "article", "u", "colgroup", "co
 DROP_TAGS = ["script", "style", "noscript", "button", "form", "input", "svg"]
 KEEP_ATTRS = {"href", "src", "alt", "title", "colspan", "rowspan"}
 
-_LITERAL_TAG = re.compile(r"<\s*/?\s*[a-zA-Z][\w-]*(\s[^<>]*)?>")
+_LITERAL_OPEN = re.compile(r"<\s*([a-zA-Z][\w-]*)(?=[\s>/])")
 _YOUTUBE_ID = re.compile(r"(?:youtube(?:-nocookie)?\.com/(?:embed/|watch\?v=)|youtu\.be/)([\w-]{6,})")
 
 
@@ -78,12 +78,19 @@ def _drop_nav_sections(soup: BeautifulSoup) -> None:
         if _text(heading).lower().rstrip(":") not in NAV_SECTION_TITLES:
             continue
         level = int(heading.name[1])
-        node = heading.next_sibling
-        heading.decompose()
+        # The heading may be wrapped (<div><h3>…</h3></div>); start from the outermost
+        # wrapper that holds nothing else, so the link list after it is reached too.
+        start = heading
+        while start.parent is not None and start.parent is not soup and _text(start.parent) == _text(heading):
+            start = start.parent
+        node = start.next_sibling
+        start.decompose()
         while node is not None:
             nxt = node.next_sibling
-            if isinstance(node, Tag) and node.name in HEADINGS and int(node.name[1]) <= level:
-                break
+            if isinstance(node, Tag):
+                h = node if node.name in HEADINGS else node.find(HEADINGS)
+                if h is not None and int(h.name[1]) <= level:
+                    break
             node.extract()
             node = nxt
 
@@ -144,7 +151,8 @@ def _rewrite_anchors(soup: BeautifulSoup) -> None:
     heading_slug: dict[int, str] = {}
     seen: dict[str, int] = {}
     for heading in soup.find_all(HEADINGS):
-        base = github_slug(_text(heading))
+        # GitHub slugs the rendered text, where inline tags add no spaces ("Wi<b>Fi</b>" -> "wifi").
+        base = github_slug(re.sub(r"\s+", " ", heading.get_text()))
         n = seen.get(base, 0)
         seen[base] = n + 1
         heading_slug[id(heading)] = base if n == 0 else f"{base}-{n}"
@@ -172,12 +180,37 @@ def _rewrite_anchors(soup: BeautifulSoup) -> None:
 
 
 def _literal_markup_to_code(soup: BeautifulSoup) -> None:
-    """Some articles show embed snippets as text (e.g. "&lt;iframe ...&gt;"); keep them as code so they aren't rendered as HTML."""
-    for text in soup.find_all(string=_LITERAL_TAG):
-        if text.find_parent(["code", "pre"]) is None:
-            code = soup.new_tag("code")
-            code.string = str(text).strip()
-            text.replace_with(code)
+    """Some articles show embed snippets as text (e.g. "&lt;iframe ...&gt;"); keep them as code so they aren't rendered as HTML.
+
+    Editors often bold part of the snippet ("<iframe src=<b>Your-URL</b>...>"), so the
+    snippet can span several sibling nodes: collect from the opening "<tag" up to its
+    closing "</tag>" (or the end of the line) and replace that run with one code span.
+    """
+    skip: set[int] = set()
+    while True:
+        text = next((t for t in soup.find_all(string=_LITERAL_OPEN)
+                     if id(t) not in skip and t.find_parent(["code", "pre"]) is None), None)
+        if text is None:
+            return
+        raw = str(text)
+        m = _LITERAL_OPEN.search(raw)
+        closer = re.compile(rf"<\s*/\s*{re.escape(m.group(1))}\s*>|/>", re.I)
+        run, joined, node = [], raw[m.start():], text.next_sibling
+        while not closer.search(joined) and node is not None and not (isinstance(node, Tag) and node.name == "br"):
+            run.append(node)
+            joined += node.get_text() if isinstance(node, Tag) else str(node)
+            node = node.next_sibling
+        end = closer.search(joined)
+        if end is None and ">" not in joined:  # a lone "<" in prose, e.g. "a <b"
+            skip.add(id(text))
+            continue
+        cut = end.end() if end else len(joined)
+        code = soup.new_tag("code")
+        code.string = joined[:cut].strip()
+        for extra in run:
+            extra.extract()
+        parts = [raw[:m.start()], code, joined[cut:]]
+        text.replace_with(*[x for x in parts if x != ""])
 
 
 def _absolutize(soup: BeautifulSoup) -> None:

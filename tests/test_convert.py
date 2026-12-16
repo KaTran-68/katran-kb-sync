@@ -82,7 +82,7 @@ def test_marketing_boilerplate_is_removed():
     assert out.strip() == "Real content."
 
 
-def test_literal_html_snippet_is_kept_as_code():
+def test_literal_html_only_paragraph_is_code():
     out = md("<p>&lt;iframe src=&quot;https://x&quot;&gt;&lt;/iframe&gt;</p>")
     assert out.strip() == '`<iframe src="https://x"></iframe>`'
 
@@ -106,3 +106,22 @@ def test_document_has_title_url_header_and_stable_hash():
     assert "Keywords: youtube" in doc.markdown
     assert a.filename == "42-add-a-video.md"
     assert doc.content_hash == Document(a, a.to_markdown()).content_hash
+
+
+def test_wrapped_related_articles_heading_still_removes_its_list():
+    out = md("<div><h3>Related Articles</h3></div><ul><li><a href='x'>Other</a></li></ul><h2>C</h2><p>k</p>")
+    assert out == "## C\n\nk\n"
+
+
+def test_anchor_slug_matches_github_for_inline_tags():
+    assert "[go](#wifi-setup)" in md('<a href="#x">go</a><h2 id="x">Wi<b>Fi</b> setup</h2>')
+
+
+def test_only_the_literal_snippet_becomes_code():
+    out = md("<p>Paste &lt;iframe src=x&gt;&lt;/iframe&gt; into the box</p>")
+    assert out.strip() == "Paste `<iframe src=x></iframe>` into the box"
+
+
+def test_code_block_inside_list_item_stays_in_the_list():
+    out = md("<ol><li>Run<pre>cmd</pre></li><li>Next</li></ol>")
+    assert "   ```\n   cmd\n   ```\n2. Next" in out
