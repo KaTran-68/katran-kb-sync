@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 articles/last_run.json
 .claude/
+.playwright-cli/
