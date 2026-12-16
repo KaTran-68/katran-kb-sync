@@ -97,6 +97,8 @@ def run(args: argparse.Namespace) -> int:
     log.info("plan: %s, files in store: %d", plan.counts(), len(remote))
 
     if args.dry_run:
+        if store:
+            summary.update(store.stats())
         return finish(summary, started, args.out, 0)
 
     result = store.upload(to_upload)
@@ -111,6 +113,7 @@ def run(args: argparse.Namespace) -> int:
         est_chunks_uploaded=chunk_count(result.uploaded),
         files_deleted=deleted,
     )
+    summary.update(store.stats())
     return finish(summary, started, args.out, 1 if result.failed else 0)
 
 
@@ -118,7 +121,8 @@ def finish(summary: dict, started: float, out: Path, code: int) -> int:
     summary["duration_s"] = round(time.monotonic() - started, 1)
     summary["exit_code"] = code
     keys = ["scraped", "added", "updated", "skipped", "removed", "failed",
-            "files_uploaded", "est_chunks_uploaded", "est_chunks_total", "duration_s"]
+            "files_uploaded", "est_chunks_uploaded", "est_chunks_total",
+            "store_files_indexed", "store_files_pending", "store_files_failed", "duration_s"]
     log.info("SUMMARY " + " ".join(f"{k}={summary[k]}" for k in keys if k in summary))
     print(json.dumps(summary), flush=True)
     (out / "last_run.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

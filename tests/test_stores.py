@@ -59,3 +59,21 @@ def test_pasted_key_quotes_and_whitespace_are_ignored(monkeypatch):
     assert stores.api_key_for("gemini") == "AIza-test-key"
     monkeypatch.setenv("API_KEY", "   ")
     assert stores.api_key_for("gemini") is None
+
+
+def test_store_stats_come_from_the_service_and_never_fail_the_run():
+    from types import SimpleNamespace
+
+    from kbsync.stores.gemini_store import GeminiStore
+
+    reported = SimpleNamespace(active_documents_count=399, pending_documents_count=None,
+                               failed_documents_count=0, size_bytes="2345678")
+    client = SimpleNamespace(file_search_stores=SimpleNamespace(get=lambda name: reported))
+    assert GeminiStore(client, "fileSearchStores/x").stats() == {
+        "store_files_indexed": 399, "store_files_pending": 0, "store_files_failed": 0, "store_bytes": 2345678}
+
+    def boom(name):
+        raise RuntimeError("503 high demand")
+
+    client.file_search_stores.get = boom
+    assert GeminiStore(client, "fileSearchStores/x").stats() == {}

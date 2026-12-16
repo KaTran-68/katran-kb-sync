@@ -53,6 +53,21 @@ class Store(ABC):
     def _delete_file(self, file_id: str) -> None:
         """Delete one file; must be a no-op if it is already gone."""
 
+    def _raw_stats(self) -> dict[str, int]:
+        return {}
+
+    def stats(self) -> dict[str, int]:
+        """What the service itself reports for the store (indexed/pending/failed files, bytes).
+
+        Neither API exposes chunk counts, so this is the provider-side check on the file count.
+        Never fails the run: a stats hiccup only costs a log line.
+        """
+        try:
+            return {k: int(v or 0) for k, v in self._raw_stats().items()}
+        except Exception as exc:
+            log.warning("could not read store stats: %s", exc)
+            return {}
+
     def upload(self, docs: list[Document]) -> UploadResult:
         result = UploadResult([], [])
         if not docs:

@@ -44,6 +44,12 @@ class OpenAIStore(Store):
         log.info("created vector store %s (%s); set VECTOR_STORE_ID=%s to pin it", vs.id, name, vs.id)
         return cls(client, vs.id)
 
+    def _raw_stats(self) -> dict[str, int]:
+        vs = self.client.vector_stores.retrieve(self.id)
+        c = vs.file_counts
+        return {"store_files_indexed": c.completed, "store_files_pending": c.in_progress,
+                "store_files_failed": c.failed + c.cancelled, "store_bytes": vs.usage_bytes}
+
     def list_files(self) -> tuple[list[RemoteFile], list[str]]:
         good, broken = [], []
         now = time.time()

@@ -69,6 +69,11 @@ class GeminiStore(Store):
         log.info("created file search store %s (%s); set VECTOR_STORE_ID=%s to pin it", store.name, name, store.name)
         return cls(client, store.name)
 
+    def _raw_stats(self) -> dict[str, int]:
+        s = self.client.file_search_stores.get(name=self.id)
+        return {"store_files_indexed": s.active_documents_count, "store_files_pending": s.pending_documents_count,
+                "store_files_failed": s.failed_documents_count, "store_bytes": s.size_bytes}
+
     def list_files(self) -> tuple[list[RemoteFile], list[str]]:
         good, broken = [], []
         now = time.time()
