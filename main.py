@@ -44,7 +44,7 @@ def write_markdown(docs: list[Document], out: Path, prune: bool) -> None:
     for d in docs:
         path = out / d.article.filename
         if not path.exists() or path.read_text(encoding="utf-8") != d.markdown:
-            path.write_text(d.markdown, encoding="utf-8")
+            path.write_text(d.markdown, encoding="utf-8", newline="\n")
     if prune:  # drop files for articles that were unpublished or renamed
         for stale in out.glob("*.md"):
             if stale.name not in keep:
@@ -86,10 +86,11 @@ def run(args: argparse.Namespace) -> int:
     remote, broken = store.list_files()
 
     # A suspiciously small scrape (API hiccup, partial outage) must not delete half the knowledge base.
-    allow_removals = full_scrape and len(docs) >= 0.5 * len({f.article_id for f in remote})
+    remote_articles = len({f.article_id for f in remote})
+    allow_removals = full_scrape and len(docs) >= 0.5 * remote_articles
     if full_scrape and not allow_removals:
         log.warning("scrape has far fewer articles than the store (%d vs %d); skipping removals",
-                    len(docs), len(remote))
+                    len(docs), remote_articles)
 
     plan = plan_sync({d.article.id: d.content_hash for d in docs}, remote, allow_removals)
     by_id = {d.article.id: d for d in docs}

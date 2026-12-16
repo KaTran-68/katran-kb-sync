@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
@@ -14,6 +15,9 @@ from .delta import RemoteFile
 from .zendesk import Document
 
 log = logging.getLogger(__name__)
+
+INDEX_TIMEOUT_S = 300      # one small Markdown file should index in seconds
+STUCK_AFTER_S = 3600       # an in_progress file older than this is left over from a dead run
 
 
 @dataclass
@@ -43,16 +47,19 @@ class VectorStore:
 
     # ------------------------------------------------------------------ read
     def list_files(self) -> tuple[list[RemoteFile], list[str]]:
-        """Return (indexed files with our attributes, ids of our files whose indexing failed).
+        """Return (indexed files with our attributes, ids of our files that failed or got stuck indexing).
 
         Files without our attributes (e.g. added by hand) are left alone.
         """
         good, broken = [], []
+        now = time.time()
         for f in self.client.vector_stores.files.list(vector_store_id=self.id, limit=100):
             attrs = f.attributes or {}
-            if f.status == "completed" and "article_id" in attrs and "content_hash" in attrs:
+            if "article_id" not in attrs:
+                continue
+            if f.status == "completed" and "content_hash" in attrs:
                 good.append(RemoteFile(f.id, str(attrs["article_id"]), str(attrs["content_hash"]), f.created_at))
-            elif f.status in ("failed", "cancelled") and "article_id" in attrs:
+            elif f.status in ("failed", "cancelled") or now - f.created_at > STUCK_AFTER_S:
                 broken.append(f.id)
         return good, broken
 
@@ -63,18 +70,23 @@ class VectorStore:
             file=(a.filename, doc.markdown.encode("utf-8"), "text/markdown"),
             purpose="assistants",
         )
-        vs_file = self.client.vector_stores.files.create_and_poll(
-            file_id=uploaded.id,
-            vector_store_id=self.id,
-            attributes={
-                "article_id": a.id,
-                "content_hash": doc.content_hash,
-                "url": a.url[:512],
-                "title": a.title[:512],
-                "updated_at": int(a.updated_at.timestamp()),
-            },
-            chunking_strategy=CHUNKING_STRATEGY,
-        )
+        try:
+            vs_file = self.client.vector_stores.files.create_and_poll(
+                file_id=uploaded.id,
+                vector_store_id=self.id,
+                attributes={
+                    "article_id": a.id,
+                    "content_hash": doc.content_hash,
+                    "url": a.url[:512],
+                    "title": a.title[:512],
+                    "updated_at": int(a.updated_at.timestamp()),
+                },
+                chunking_strategy=CHUNKING_STRATEGY,
+                max_wait_seconds=INDEX_TIMEOUT_S,
+            )
+        except Exception:
+            self._delete_file(uploaded.id)  # don't leave an orphan in file storage
+            raise
         if vs_file.status != "completed":
             self._delete_file(uploaded.id)
             error = getattr(vs_file.last_error, "message", vs_file.status)

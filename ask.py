@@ -14,6 +14,8 @@ import sys
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from kbsync.vector_store import VectorStore
+
 SYSTEM_PROMPT = """You are OptiBot, the customer-support bot for OptiSigns.com.
 • Tone: helpful, factual, concise.
 • Only answer using the uploaded docs.
@@ -23,10 +25,12 @@ SYSTEM_PROMPT = """You are OptiBot, the customer-support bot for OptiSigns.com.
 
 def ask(question: str) -> str:
     load_dotenv()
-    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY") or os.getenv("API_KEY"))
-    model, store = os.getenv("OPENAI_MODEL"), os.getenv("VECTOR_STORE_ID")
-    if not model or not store:
-        sys.exit("set OPENAI_MODEL and VECTOR_STORE_ID in .env")
+    api_key, model = os.getenv("OPENAI_API_KEY") or os.getenv("API_KEY"), os.getenv("OPENAI_MODEL")
+    if not api_key or not model:
+        sys.exit("set OPENAI_API_KEY and OPENAI_MODEL in .env")
+    client = OpenAI(api_key=api_key)
+    # Same lookup as main.py: pinned id, else the store named VECTOR_STORE_NAME.
+    store = VectorStore.resolve(client, os.getenv("VECTOR_STORE_ID"), os.getenv("VECTOR_STORE_NAME", "optibot-kb")).id
     response = client.responses.create(
         model=model,
         instructions=SYSTEM_PROMPT,
