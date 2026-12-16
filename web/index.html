@@ -50,17 +50,18 @@
   .row.user .bubble { background: var(--brand); color: #fff; border-bottom-right-radius: 4px; }
   .row.bot .bubble { border-bottom-left-radius: 4px; }
   .bubble p { margin: 0 0 6px; } .bubble p:last-child { margin: 0; }
-  .bubble ul { margin: 4px 0 6px; padding-left: 18px; } .bubble li { margin: 3px 0; }
+  .bubble ul, .bubble ol { margin: 4px 0 6px; padding-left: 20px; } .bubble li { margin: 3px 0; }
   .bubble a { color: #0b8a6a; }
   .bubble h4 { margin: 6px 0 4px; font-size: 14px; }
   .bubble.error { background: #fff1f0; color: #a8071a; }
 
   .sources { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
-  .sources span { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .sources span { font-size: 12.5px; color: var(--muted); }
   .sources a { display: block; font-size: 12.5px; padding: 6px 9px; border: 1px solid var(--line);
                border-radius: 8px; background: #fff; color: #0b8a6a; text-decoration: none; }
   .sources a:hover { border-color: var(--brand); }
   .meta { font-size: 10.5px; color: var(--muted); margin-top: 6px; }
+  .row.user .meta { color: rgba(255,255,255,.8); text-align: right; }
 
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .chips button { border: 1px solid var(--brand); color: #0b8a6a; background: #fff; border-radius: 999px;
@@ -96,7 +97,7 @@
     </header>
     <div class="messages" id="messages" aria-live="polite"></div>
     <form id="form">
-      <input id="input" autocomplete="off" maxlength="1000" placeholder="Type your message here…" aria-label="Your question">
+      <input id="input" autocomplete="off" maxlength="1000" placeholder="Ask me anything..." aria-label="Your question">
       <button id="send" type="submit" aria-label="Send">➤</button>
     </form>
   </section>
@@ -119,19 +120,27 @@ function inline(s) {
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 function renderMarkdown(md) {
-  const out = []; let list = false;
+  // Numbered steps stay numbered (<ol>), like the real OptiBot; "-"/"*" items become bullets.
+  const out = []; let list = null;
+  const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
   for (const raw of escapeHtml(md).split("\n")) {
     const line = raw.trim();
-    const item = line.match(/^(?:[*-]|\d+\.)\s+(.*)$/);
-    if (item) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(item[1])}</li>`); continue; }
-    if (list) { out.push("</ul>"); list = false; }
+    const item = line.match(/^([*-]|\d+\.)\s+(.*)$/);
+    if (item) {
+      const kind = /\d/.test(item[1]) ? "ol" : "ul";
+      if (list !== kind) { close(); out.push(`<${kind}>`); list = kind; }
+      out.push(`<li>${inline(item[2])}</li>`);
+      continue;
+    }
+    close();
     if (!line) continue;
     const h = line.match(/^#{1,6}\s+(.*)$/);
     out.push(h ? `<h4>${inline(h[1])}</h4>` : `<p>${inline(line)}</p>`);
   }
-  if (list) out.push("</ul>");
+  close();
   return out.join("");
 }
+const clock = () => `<div class="meta">${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>`;
 
 function addRow(who, html, extraClass = "") {
   const row = document.createElement("div");
@@ -147,7 +156,8 @@ function addRow(who, html, extraClass = "") {
 }
 
 function greet() {
-  const row = addRow("bot", "<p>Hi, I'm OptiBot, here to help with OptiSigns questions like “Weather app” or “How caching works.”</p><p>Common questions:</p>");
+  const row = addRow("bot", "<p>Hi! I'm OptiBot, your AI assistant for OptiSigns. I can help you with setup, troubleshooting, " +
+                           "managing your screens, playlists, and schedules. How can I help you today?</p><p>Common questions:</p>");
   const chips = document.createElement("div");
   chips.className = "chips";
   for (const q of SUGGESTIONS) {
@@ -161,7 +171,7 @@ function greet() {
 async function ask(question) {
   question = question.trim();
   if (!question || send.disabled) return;
-  addRow("user", escapeHtml(question));
+  addRow("user", escapeHtml(question) + clock());
   input.value = ""; send.disabled = true; input.disabled = true;
   const typing = addRow("bot", '<span class="typing" aria-label="OptiBot is typing"><span></span><span></span><span></span></span>');
   try {
@@ -172,10 +182,10 @@ async function ask(question) {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     let html = renderMarkdown(data.answer || "Sorry, I couldn't find that in the help center.");
     if (data.sources && data.sources.length) {
-      html += '<div class="sources"><span>Sources</span>' + data.sources.map((s) =>
+      html += '<div class="sources"><span>For more details:</span>' + data.sources.map((s) =>
         `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">📄 ${escapeHtml(s.title)}</a>`).join("") + "</div>";
     }
-    html += `<div class="meta">${escapeHtml(data.model || "")}</div>`;
+    html += clock().replace("</div>", data.model ? ` · ${escapeHtml(data.model)}</div>` : "</div>");
     addRow("bot", html);
   } catch (err) {
     typing.remove();
