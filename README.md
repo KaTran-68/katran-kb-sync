@@ -45,14 +45,17 @@ upload failed, 2 missing key/config.
 
 ## Daily job & logs
 
-GitHub Actions [`daily-sync`](.github/workflows/daily-sync.yml) runs at `0 14 * * *` UTC: tests, then this
-Dockerfile, run once. **Logs (public):** [all runs](https://github.com/KaTran-68/katran-kb-sync/actions/workflows/daily-sync.yml) ·
-[a verified run](https://github.com/KaTran-68/katran-kb-sync/actions/runs/49856973898). Each run has a `last-run` artefact
-(`last_run.json`) and ends with a summary line:
+- **Railway (host):** a cron service built from this Dockerfile, `0 2 * * *` UTC, restart policy *Never*, one
+  variable `API_KEY`, so it is the `docker run -e API_KEY=... main.py` from the brief. First run:
+  [screenshot of its logs](docs/railway-run.jpg) (`skipped=399 … store_files_indexed=399`, `exit_code: 0`, 14 s).
+- **GitHub Actions (public log mirror):** [`daily-sync`](.github/workflows/daily-sync.yml) at `0 14 * * *` UTC runs the
+  tests, then the same image. **Logs:** [all runs](https://github.com/KaTran-68/katran-kb-sync/actions/workflows/daily-sync.yml) ·
+  [a verified run](https://github.com/KaTran-68/katran-kb-sync/actions/runs/49856973898), each with a `last-run` artefact (`last_run.json`).
+
+Each run ends with a summary line plus JSON:
 `SUMMARY scraped=399 added=0 updated=0 skipped=399 removed=0 failed=0 files_uploaded=0 est_chunks_total=1560 store_files_indexed=399 …`
 Also verified on Gemini: first run `added=399`, a deleted file `added=1`, an outdated file `updated=1 skipped=398`.
-[.do/app.yaml](.do/app.yaml) deploys the same image as a DigitalOcean scheduled job, but it isn't used because
-DigitalOcean needs a card on file.
+[.do/app.yaml](.do/app.yaml) is the same job as a DigitalOcean spec. It isn't deployed because DigitalOcean needs a card.
 
 ## Assistant
 
