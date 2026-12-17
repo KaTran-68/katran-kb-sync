@@ -2,7 +2,7 @@
 
 Mirrors the OptiSigns help center (399 articles) into a vector store behind an "OptiBot" assistant and keeps
 it fresh with a daily delta job. **Gemini File Search** by default; an **OpenAI vector store** backend sits behind
-the same interface (`PROVIDER=openai`).
+the same interface (`PROVIDER=openai`). Requirements, interfaces and limits: [SPEC.md](SPEC.md).
 
 ```
 Zendesk Help Center API ─► clean Markdown (articles/*.md) ─► diff vs. store ─► upload only new/changed
