@@ -38,6 +38,11 @@
                   clip-path: ellipse(120% 100% at 50% 0%); }
   .panel header h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
   .panel header p { margin: 4px 0 0; font-size: 12.5px; opacity: .92; }
+  .panel header { position: relative; }
+  .panel header .minimize { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border: 0;
+                            border-radius: 8px; background: rgba(255,255,255,.18); color: #fff; font-size: 18px;
+                            line-height: 1; cursor: pointer; }
+  .panel header .minimize:hover { background: rgba(255,255,255,.3); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #b9ffe9; box-shadow: 0 0 0 3px rgba(255,255,255,.25); }
 
   .messages { flex: 1; overflow-y: auto; padding: 8px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
@@ -80,6 +85,15 @@
   form button { border: 0; border-radius: 10px; padding: 0 14px; color: #fff; background: var(--brand);
                 font-size: 15px; cursor: pointer; }
   form button:disabled { opacity: .5; cursor: default; }
+
+  /* Phones: the panel takes the whole screen, like OptiBot's mobile view. */
+  @media (max-width: 520px) {
+    .app-bar { gap: 14px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
+    .app-body { padding: 24px 16px; }
+    .panel { inset: 0; width: 100%; max-width: none; height: 100dvh; border-radius: 0; }
+    body.chat-open .fab { display: none; }
+    input { font-size: 16px; }  /* below 16px iOS zooms the page on focus */
+  }
 </style>
 </head>
 <body>
@@ -95,6 +109,7 @@
     <header>
       <h2><span class="dot"></span> OptiBot</h2>
       <p>Answers from the OptiSigns help center, with links to the articles.</p>
+      <button class="minimize" id="minimize" type="button" aria-label="Minimize OptiBot">−</button>
     </header>
     <div class="messages" id="messages" aria-live="polite"></div>
     <form id="form">
@@ -198,14 +213,18 @@ async function ask(question) {
 }
 
 $("form").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
-fab.addEventListener("click", () => {
-  const open = panel.classList.toggle("open");
+function setOpen(open, focus = true) {
+  panel.classList.toggle("open", open);
+  document.body.classList.toggle("chat-open", open);
   fab.textContent = open ? "✕" : "💬";
   fab.setAttribute("aria-label", open ? "Close OptiBot chat" : "Open OptiBot chat");
-  if (open) input.focus();
-});
+  if (open && focus) input.focus();
+  if (!open) fab.focus();
+}
+fab.addEventListener("click", () => setOpen(!panel.classList.contains("open")));
+$("minimize").addEventListener("click", () => setOpen(false));
 greet();
-panel.classList.add("open"); fab.textContent = "✕";
+setOpen(true, false);
 </script>
 </body>
 </html>
