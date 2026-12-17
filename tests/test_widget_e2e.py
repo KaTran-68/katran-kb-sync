@@ -169,6 +169,28 @@ def test_phone_layout_is_full_screen_without_ios_zoom(browser, chat_server):
         context.close()
 
 
+@pytest.mark.parametrize("width,height", [(1366, 768), (1024, 768), (375, 812)])
+def test_opening_and_closing_the_chat_never_moves_the_page(page: Page, chat_server, width, height):
+    url, _ = chat_server
+    page.set_viewport_size({"width": width, "height": height})
+    open_chat(page, url)
+
+    def layout():
+        return page.evaluate("""() => ['.app-bar', '.hero', '.stats', '.try', '.screens'].map((sel) => {
+            const r = document.querySelector(sel).getBoundingClientRect();
+            return [sel, r.x, r.y, r.width, r.height];
+        })""")
+
+    opened = layout()
+    page.locator("#minimize").click()
+    expect(page.locator("#panel")).to_be_hidden()
+    closed = layout()
+    page.locator("#fab").click()
+    expect(page.locator("#panel")).to_be_visible()
+    assert closed == opened
+    assert layout() == opened
+
+
 def test_desktop_page_content_stays_clear_of_the_open_panel(page: Page, chat_server):
     url, _ = chat_server
     page.set_viewport_size({"width": 1366, "height": 768})
