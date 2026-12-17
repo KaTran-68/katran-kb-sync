@@ -23,6 +23,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium   # for the widget E2E tests
       - run: pytest -q
 
   sync:
