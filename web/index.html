@@ -123,6 +123,8 @@
 const $ = (id) => document.getElementById(id);
 const messages = $("messages"), input = $("input"), send = $("send"), panel = $("panel"), fab = $("fab");
 const SUGGESTIONS = ["How do I add a YouTube video?", "How does caching work?", "How do I create a playlist?"];
+// Earlier turns go back with each question so follow-ups ("can I trim it?") make sense.
+const history = [], HISTORY_TURNS = 6;
 
 // Render the model's Markdown safely: escape everything first, then allow a small subset.
 function escapeHtml(s) {
@@ -192,10 +194,11 @@ async function ask(question) {
   const typing = addRow("bot", '<span class="typing" aria-label="OptiBot is typing"><span></span><span></span><span></span></span>');
   try {
     const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-                                           body: JSON.stringify({ question }) });
+                                           body: JSON.stringify({ question, history: history.slice(-HISTORY_TURNS) }) });
     const data = await res.json();
     typing.remove();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    history.push({ role: "user", text: question }, { role: "assistant", text: data.answer || "" });
     let html = renderMarkdown(data.answer || "Sorry, I couldn't find that in the help center.");
     if (data.sources && data.sources.length) {
       html += '<div class="sources"><span>For more details:</span>' + data.sources.map((s) =>

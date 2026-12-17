@@ -18,7 +18,7 @@ python main.py --scrape-only   # write articles/*.md only (no key needed)
 python main.py --dry-run       # show added/updated/skipped, change nothing
 python main.py                 # full run: scrape → delta → upload
 python web/server.py           # chat widget on http://localhost:8000 (or: python ask.py "question")
-pytest -q                      # 40 tests, no network or keys
+pytest -q                      # 48 tests, no network or keys
 docker build -t kb-sync . && docker run --rm -e API_KEY=<key> kb-sync main.py   # runs once, exits 0
 ```
 
@@ -62,7 +62,8 @@ Also verified on Gemini: first run `added=399`, a deleted file `added=1`, an out
 The verbatim system prompt plus the File Search tool over this store ([ask.py](ask.py); OpenAI uses the Responses
 API, since the Assistants API shut down on 2026-08-26). AI Studio's playground can't attach a File Search store, so
 the sanity check runs in a small chat widget modelled on OptiBot ([web/](web/), standard library only). It falls
-back to another model when the free tier returns 503s.
+back to another model when the free tier returns 503s, and it sends the last 6 turns along so follow-ups like
+"can I trim it?" keep their context.
 
 ![OptiBot answering "How do I add a YouTube video?" with cited Article URLs](docs/chat-youtube.png)
 

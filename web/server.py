@@ -22,11 +22,11 @@ sys.path.insert(0, str(ROOT.parent))
 
 from dotenv import load_dotenv  # noqa: E402
 
-from ask import ModelsBusy, answer  # noqa: E402
+from ask import ModelsBusy, answer, clean_history  # noqa: E402
 
 log = logging.getLogger("web")
 MAX_QUESTION_CHARS = 1000
-MAX_BODY_BYTES = 16 * 1024
+MAX_BODY_BYTES = 64 * 1024   # question plus a few earlier turns
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -58,15 +58,19 @@ class Handler(BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_BODY_BYTES:
             return self._json(413 if length else 400, {"error": "empty or oversized request"})
         try:
-            question = str(json.loads(self.rfile.read(length)).get("question", "")).strip()
+            body = json.loads(self.rfile.read(length))
+            question = str(body.get("question", "")).strip()
+            history = clean_history(body.get("history"))
         except (json.JSONDecodeError, AttributeError):
             return self._json(400, {"error": "body must be JSON: {\"question\": \"...\"}"})
+        except ValueError as exc:
+            return self._json(400, {"error": str(exc)})
         if not question or len(question) > MAX_QUESTION_CHARS:
             return self._json(400, {"error": f"question must be 1-{MAX_QUESTION_CHARS} characters"})
 
         started = time.monotonic()
         try:
-            result = answer(question)
+            result = answer(question, history)
         except ModelsBusy as exc:  # free model tier overloaded: tell the UI instead of hanging
             log.warning("%s", exc)
             return self._json(HTTPStatus.SERVICE_UNAVAILABLE,

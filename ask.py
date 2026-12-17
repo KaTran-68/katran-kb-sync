@@ -36,11 +36,32 @@ DEFAULT_MODELS = {
     "openai": ["gpt-6.3-astra"],
 }
 FALLBACK_STATUS = {404, 408, 429, 500, 503, 504}
+MAX_HISTORY_TURNS = 6      # earlier messages sent with a question, so follow-ups keep their context
+MAX_TURN_CHARS = 4000
 MODEL_TIMEOUT_S = int(os.getenv("CHAT_TIMEOUT_S", "30"))
 ROUNDS = 2            # overload is bursty: one more pass over the chain usually finds a free model
 
 
-def ask_gemini(question: str, store_name: str, model: str) -> tuple[str, list[str]]:
+Turn = tuple[str, str]  # ("user" | "assistant", text)
+
+
+def clean_history(raw) -> list[Turn]:
+    """Validate client-sent history: the last few {role, text} turns, each trimmed. Raises ValueError."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("history must be a list")
+    turns = []
+    for item in raw[-MAX_HISTORY_TURNS:]:
+        if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
+            raise ValueError("history items must be {role: user|assistant, text}")
+        text = str(item.get("text", "")).strip()[:MAX_TURN_CHARS]
+        if text:
+            turns.append((item["role"], text))
+    return turns
+
+
+def ask_gemini(question: str, store_name: str, model: str, history: list[Turn] = ()) -> tuple[str, list[str]]:
     from google import genai
     from google.genai import types
 
@@ -49,7 +70,8 @@ def ask_gemini(question: str, store_name: str, model: str) -> tuple[str, list[st
                           http_options=types.HttpOptions(timeout=MODEL_TIMEOUT_S * 1000))
     response = client.models.generate_content(
         model=model,
-        contents=question,
+        contents=[types.Content(role="model" if role == "assistant" else "user", parts=[types.Part(text=text)])
+                  for role, text in [*history, ("user", question)]],
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
             tools=[types.Tool(file_search=types.FileSearch(file_search_store_names=[store_name]))],
@@ -64,14 +86,14 @@ def ask_gemini(question: str, store_name: str, model: str) -> tuple[str, list[st
     return response.text or "", sources
 
 
-def ask_openai(question: str, store_id: str, model: str) -> tuple[str, list[str]]:
+def ask_openai(question: str, store_id: str, model: str, history: list[Turn] = ()) -> tuple[str, list[str]]:
     from openai import OpenAI
 
     client = OpenAI(api_key=api_key_for("openai"), timeout=MODEL_TIMEOUT_S, max_retries=1)
     response = client.responses.create(
         model=model,
         instructions=SYSTEM_PROMPT,
-        input=question,
+        input=[{"role": role, "content": text} for role, text in [*history, ("user", question)]],
         tools=[{"type": "file_search", "vector_store_ids": [store_id], "max_num_results": 8}],
     )
     sources = []
@@ -129,7 +151,7 @@ def _store_id() -> str:
     return store.id
 
 
-def answer(question: str) -> Answer:
+def answer(question: str, history: list[Turn] = ()) -> Answer:
     load_dotenv()
     name = provider()
     models = [m.strip() for m in os.getenv("CHAT_MODEL", "").split(",") if m.strip()] or DEFAULT_MODELS[name]
@@ -140,7 +162,7 @@ def answer(question: str) -> Answer:
             time.sleep(3)
         for model in models:
             try:
-                text, files = answer_fn(question, _store_id(), model)
+                text, files = answer_fn(question, _store_id(), model, list(history))
                 return Answer(text, [source_link(f) for f in files], model, name)
             except Exception as exc:
                 status = 408 if _is_timeout(exc) else getattr(exc, "code", None) or getattr(exc, "status_code", None)
