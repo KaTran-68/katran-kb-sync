@@ -97,7 +97,7 @@ The widget escapes the model's output before rendering a small Markdown subset (
 
 ## Verification
 
-- 69 `pytest` tests, run on every push, none of which need a key:
+- 71 `pytest` tests, run on every push, none of which need a key:
   - unit tests for conversion, delta and stores;
   - HTTP tests against the real server;
   - the whole job run offline against a fake help center and store;

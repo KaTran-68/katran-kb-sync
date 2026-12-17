@@ -19,7 +19,7 @@ python main.py --dry-run       # show added/updated/skipped, change nothing
 python main.py                 # full run: scrape → delta → upload
 python web/server.py           # chat widget on http://localhost:8000 (or: python ask.py "question")
 python -m playwright install chromium   # once, for the widget's browser tests
-pytest -q                      # 66 tests: units, the whole job offline, the widget in Chromium; no keys
+pytest -q                      # 71 tests: units, the whole job offline, the widget in Chromium; no keys
 docker build -t kb-sync . && docker run --rm -e API_KEY=<key> kb-sync main.py   # runs once, exits 0
 ```
 
