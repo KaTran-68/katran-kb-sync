@@ -191,10 +191,12 @@ def test_opening_and_closing_the_chat_never_moves_the_page(page: Page, chat_serv
     assert layout() == opened
 
 
-def test_desktop_page_content_stays_clear_of_the_open_panel(page: Page, chat_server):
+@pytest.mark.parametrize("width", [1280, 1366, 1920])
+def test_desktop_page_content_stays_clear_of_the_open_panel(page: Page, chat_server, width):
     url, _ = chat_server
-    page.set_viewport_size({"width": 1366, "height": 768})
+    page.set_viewport_size({"width": width, "height": 800})
     open_chat(page, url)
     panel = page.locator("#panel").bounding_box()
-    hero = page.locator(".hero").bounding_box()
-    assert hero["x"] + hero["width"] <= panel["x"]
+    for sel in (".hero", ".section-title", ".screens"):
+        box = page.locator(sel).bounding_box()
+        assert box["x"] + box["width"] <= panel["x"], sel
