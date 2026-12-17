@@ -82,3 +82,18 @@ def test_second_server_cannot_steal_the_port():
             server.Server(("127.0.0.1", first.server_address[1]), server.Handler)
     finally:
         first.server_close()
+
+
+@pytest.mark.parametrize("exc, code, msg", [
+    (ask.ModelsBusy("busy"), 1, "busy right now"),
+    (PermissionError("no API key: set one of GEMINI_API_KEY"), 2, "no API key"),
+    (RuntimeError("no vector store yet: run `python main.py` first"), 1, "no vector store"),
+])
+def test_cli_prints_a_short_error_instead_of_a_traceback(monkeypatch, capsys, exc, code, msg):
+    def boom(question, history=()):
+        raise exc
+
+    monkeypatch.setattr(ask, "answer", boom)
+    assert ask.main(["hi"]) == code
+    err = capsys.readouterr().err
+    assert msg in err and "Traceback" not in err

@@ -151,11 +151,26 @@ def answer(question: str) -> Answer:
     raise ModelsBusy(f"all models busy after {ROUNDS} rounds") from last_exc
 
 
-if __name__ == "__main__":
+def main(argv: list[str]) -> int:
     logging.basicConfig(level=logging.WARNING, format="[%(message)s]")
-    result = answer(" ".join(sys.argv[1:]) or "How do I add a YouTube video?")
+    try:
+        result = answer(" ".join(argv) or "How do I add a YouTube video?")
+    except (PermissionError, ValueError) as exc:   # no API key, bad PROVIDER
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except ModelsBusy:
+        print("error: every model is busy right now (free tier overload); try again in a minute.", file=sys.stderr)
+        return 1
+    except RuntimeError as exc:             # e.g. no store yet
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     print(result.text)
     if result.sources:
         print(f"\n[{result.provider}/{result.model}] retrieved:")
         for src in result.sources:
             print(f"  - {src['title']}: {src['url']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
