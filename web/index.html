@@ -13,14 +13,47 @@
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; color: var(--ink); background: #f6f8fa; }
 
-  /* A plain stand-in for the app the widget lives in. */
-  .app-bar { display: flex; align-items: center; gap: 24px; padding: 14px 28px; background: #fff;
-             border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
-  .app-bar b { color: var(--ink); font-size: 16px; }
-  .app-body { padding: 40px 28px; max-width: 760px; }
-  .app-body h1 { font-size: 22px; margin: 0 0 8px; }
-  .app-body p { color: var(--muted); line-height: 1.6; margin: 0 0 6px; }
-  .app-body code { background: #e9edf1; padding: 1px 6px; border-radius: 4px; }
+  /* A stand-in for the app the widget lives in. */
+  .app-bar { display: flex; align-items: center; gap: 32px; padding: 0 28px; height: 58px; background: #fff;
+             border-bottom: 1px solid var(--line); }
+  .logo { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 16px; }
+  .logo-mark { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: #fff;
+               font-size: 14px; background: linear-gradient(135deg, var(--brand), var(--brand-2)); }
+  .app-bar nav { display: flex; gap: 6px; font-size: 14px; color: var(--muted); }
+  .app-bar nav span { padding: 7px 12px; border-radius: 8px; }
+  .app-bar nav span.active { color: #0b8a6a; background: #e6f8f3; font-weight: 600; }
+  .app-body { padding: 36px 32px 120px; max-width: 1120px; }
+  @media (min-width: 521px) { body.chat-open .app-body { padding-right: 456px; } }
+
+  .hero { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 28px 30px;
+          box-shadow: 0 1px 2px rgba(15,30,45,.04); }
+  .eyebrow { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+             color: #0b8a6a; background: #e6f8f3; padding: 4px 10px; border-radius: 999px; }
+  .hero h1 { font-size: 28px; margin: 12px 0 8px; letter-spacing: -.01em; }
+  .hero p { color: var(--muted); line-height: 1.6; margin: 0; max-width: 60ch; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fbfcfd; }
+  .stat b { display: block; font-size: 22px; color: var(--ink); }
+  .stat span { font-size: 12.5px; color: var(--muted); }
+  .hero .try-label { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0 0 8px; }
+  .try { display: flex; flex-wrap: wrap; gap: 8px; }
+  .try button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px;
+                padding: 8px 14px; font-size: 13.5px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .try button:hover { border-color: var(--brand); background: #f3fcf9; }
+
+  .section-title { display: flex; align-items: baseline; justify-content: space-between; margin: 30px 2px 12px; }
+  .section-title h2 { font-size: 16px; margin: 0; }
+  .section-title span { font-size: 13px; color: var(--muted); }
+  .screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+  .screen { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .screen .preview { aspect-ratio: 16 / 9; background: linear-gradient(135deg, #12302f, #13b38b); position: relative; }
+  .screen:nth-child(2) .preview { background: linear-gradient(135deg, #3d5a58, #f2a541); }
+  .screen:nth-child(3) .preview { background: linear-gradient(135deg, #1f2933, #0fd3a8); }
+  .screen .preview::after { content: ""; position: absolute; left: 12%; right: 40%; bottom: 18%; height: 8px;
+                            border-radius: 4px; background: rgba(255,255,255,.55); box-shadow: 0 -14px 0 rgba(255,255,255,.3); }
+  .screen .name { padding: 10px 12px; font-size: 13.5px; font-weight: 600; }
+  .screen small { display: flex; align-items: center; gap: 6px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .screen small::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
 
   /* Launcher */
   .fab { position: fixed; right: 24px; bottom: 24px; width: 58px; height: 58px; border-radius: 50%;
@@ -88,8 +121,10 @@
 
   /* Phones: the panel takes the whole screen, like OptiBot's mobile view. */
   @media (max-width: 520px) {
-    .app-bar { gap: 14px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; }
-    .app-body { padding: 24px 16px; }
+    .app-bar { gap: 14px; padding: 0 16px; overflow-x: auto; white-space: nowrap; }
+    .app-body { padding: 20px 16px 100px; }
+    .hero { padding: 22px 18px; }
+    .stats { gap: 8px; } .stat { padding: 10px; } .stat b { font-size: 18px; } .stat span { font-size: 11.5px; }
     .panel { inset: 0; width: 100%; max-width: none; height: 100dvh; border-radius: 0; }
     body.chat-open .fab { display: none; }
     input { font-size: 16px; }  /* below 16px iOS zooms the page on focus */
@@ -97,12 +132,34 @@
 </style>
 </head>
 <body>
-  <div class="app-bar"><b>kb-sync</b><span>Screens</span><span>Files/Assets</span><span>Playlists</span><span>Schedules</span></div>
+  <header class="app-bar">
+    <span class="logo"><span class="logo-mark" aria-hidden="true">&#9670;</span>kb-sync</span>
+    <nav aria-hidden="true"><span class="active">Screens</span><span>Files/Assets</span><span>Playlists</span><span>Schedules</span></nav>
+  </header>
   <main class="app-body">
-    <h1>OptiBot mini-clone</h1>
-    <p>A support assistant that answers only from the 399 help-center articles synced daily into a
-       Gemini File Search store, with the verbatim OptiBot system prompt.</p>
-    <p>Open the chat bubble in the bottom-right corner and try <code>How do I add a YouTube video?</code></p>
+    <section class="hero">
+      <span class="eyebrow">Support assistant demo</span>
+      <h1>OptiBot mini-clone</h1>
+      <p>Answers only from the OptiSigns help center, synced daily into a Gemini File Search store,
+         with the verbatim OptiBot system prompt and a link to every article it used.</p>
+      <div class="stats">
+        <div class="stat"><b>399</b><span>help-center articles</span></div>
+        <div class="stat"><b>~1,560</b><span>chunks of 500 tokens</span></div>
+        <div class="stat"><b>Daily</b><span>delta sync, 02:00 UTC</span></div>
+      </div>
+      <p class="try-label">Try asking</p>
+      <div class="try">
+        <button type="button" data-q="How do I add a YouTube video?">How do I add a YouTube video?</button>
+        <button type="button" data-q="How does caching work?">How does caching work?</button>
+        <button type="button" data-q="How do I schedule content?">How do I schedule content?</button>
+      </div>
+    </section>
+    <div class="section-title" aria-hidden="true"><h2>Your screens</h2><span>3 online</span></div>
+    <div class="screens" aria-hidden="true">
+      <div class="screen"><div class="preview"></div><div class="name">Lobby TV<small>Online</small></div></div>
+      <div class="screen"><div class="preview"></div><div class="name">Menu board<small>Online</small></div></div>
+      <div class="screen"><div class="preview"></div><div class="name">Window display<small>Online</small></div></div>
+    </div>
   </main>
 
   <section class="panel" id="panel" aria-label="OptiBot chat">
@@ -226,6 +283,8 @@ function setOpen(open, focus = true) {
 }
 fab.addEventListener("click", () => setOpen(!panel.classList.contains("open")));
 $("minimize").addEventListener("click", () => setOpen(false));
+for (const b of document.querySelectorAll(".try button"))
+  b.addEventListener("click", () => { setOpen(true, false); ask(b.dataset.q); });
 greet();
 setOpen(true, false);
 </script>
